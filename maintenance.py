@@ -9,6 +9,7 @@ import sys
 import yaml
 
 from auto_evolve import update_leaderboard
+import git_maintenance
 from render import create_gif
 from render import generate_plot
 from render import render_template
@@ -215,6 +216,13 @@ def run_maintenance(run_tests=False):
       render_evolved()
     except Exception as e:
       logger.error("Failed to render agents: %s", e)
+
+    # Lightweight git storage health check (auto-compacts only if fragmented)
+    logger.info("Checking git storage health...")
+    try:
+      git_maintenance.main(["check", "--auto-compact"])
+    except Exception as e:
+      logger.error("Failed git storage check: %s", e)
 
     logger.info("=== Maintenance Finished ===")
   finally:

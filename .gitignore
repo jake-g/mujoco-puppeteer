@@ -3,6 +3,7 @@ __pycache__/
 *.pyc
 .venv/
 .mypy_cache/
+.pytest_cache/
 .DS_Store
 
 # Project specific
@@ -13,4 +14,12 @@ TASKS.md
 agents_evolved/
 logs/
 old/
+
+# Archives, videos, and large scratch artifacts
 *.zip
+*.tar.gz
+*.mp4
+*.mov
+*.avi
+*.pkl
+*.bak

@@ -2,10 +2,11 @@
 
 import glob
 import hashlib
+import logging
 import os
 import random
 import re
-from typing import Optional
+from typing import List, Optional, Union
 
 import matplotlib
 from PIL import Image
@@ -19,6 +20,49 @@ from agent import Agent
 from agent import ConfigurableAgent
 from environment import Environment
 from orchestrator import Orchestrator
+
+logger = logging.getLogger(__name__)
+
+
+def optimize_png(output_path: str, quantize_colors: int = 256) -> None:
+  """Re-saves a PNG as a compact palette-optimized PNG (no dithering).
+
+  Args:
+    output_path: Path to an existing PNG file to optimize in place.
+    quantize_colors: Palette size for Pillow quantization (0 disables).
+  """
+  if quantize_colors <= 0 or not os.path.exists(output_path):
+    return
+  try:
+    with Image.open(output_path) as img:
+      rgba = img.convert("RGBA")
+      paletted = rgba.quantize(
+          colors=quantize_colors,
+          method=Image.Quantize.FASTOCTREE,
+          dither=Image.Dither.NONE,
+      )
+      paletted.save(output_path, format="PNG", optimize=True)
+  except Exception as exc:
+    logger.debug("PNG optimization skipped for %s: %s", output_path, exc)
+
+
+def save_optimized_gif(
+    frames: List[Image.Image],
+    output_path: str,
+    duration: Union[int, List[int]] = 50,
+    loop: int = 0,
+) -> None:
+  """Saves an animated GIF with Pillow frame/palette optimization enabled."""
+  if not frames:
+    return
+  frames[0].save(
+      output_path,
+      save_all=True,
+      append_images=frames[1:],
+      duration=duration,
+      loop=loop,
+      optimize=True,
+  )
 
 
 def load_yaml(path: str) -> dict:
@@ -131,11 +175,7 @@ def render_template(template_path: str,
         frames.append(Image.fromarray(pixels))
 
     if frames:
-      frames[0].save(output_path,
-                     save_all=True,
-                     append_images=frames[1:],
-                     duration=50,
-                     loop=0)
+      save_optimized_gif(frames, output_path, duration=50, loop=0)
       print(f"Saved GIF to {output_path}")
 
   elif output_format in ["jpg", "jpeg", "png"]:
@@ -155,8 +195,11 @@ def render_template(template_path: str,
     pixels = renderer.render()
 
     img = Image.fromarray(pixels)
-    img.save(output_path,
-             output_format.upper() if output_format != "jpg" else "JPEG")
+    if output_format in ["jpg", "jpeg"]:
+      img.save(output_path, "JPEG", quality=85, optimize=True)
+    else:
+      img.save(output_path, "PNG", optimize=True)
+      optimize_png(output_path)
     print(f"Saved {output_format.upper()} to {output_path}")
 
   elif output_format == "ppm":
@@ -214,7 +257,7 @@ def render_scene(template_path: str,
     pixels = renderer.render()
 
     img = Image.fromarray(pixels)
-    img.save(output_path, "JPEG")
+    img.save(output_path, "JPEG", quality=85, optimize=True)
     print(f"Saved scene render to {output_path}")
   except Exception as e:
     print(f"Failed to render scene {template_path}: {e}")
@@ -263,17 +306,8 @@ def create_gif(results_dir="results", species_filter=None, source_dir=None, outp
       print(f"No frames found in {source_dir}")
       return
 
-    all_frames = []
-    for frame_path in frames:
-      try:
-        img = Image.open(frame_path)
-        all_frames.append(img)
-      except Exception as e:
-        print(f"Failed to open {frame_path}: {e}")
-
-    if all_frames:
-      all_frames[0].save(output_path, save_all=True, append_images=all_frames[1:], duration=50, loop=0)
-      print(f"GIF saved successfully to {output_path}!")
+    save_optimized_gif(all_frames, output_path, duration=50, loop=0)
+    print(f"GIF saved successfully to {output_path}!")
     return
 
   if not os.path.exists(results_dir):
@@ -380,11 +414,7 @@ def create_gif(results_dir="results", species_filter=None, source_dir=None, outp
     print(
         f"Saving GIF for {species} with {len(all_frames)} frames to {output_path}..."
     )
-    all_frames[0].save(output_path,
-                       save_all=True,
-                       append_images=all_frames[1:],
-                       duration=durations,
-                       loop=0)
+    save_optimized_gif(all_frames, output_path, duration=durations, loop=0)
     print(f"GIF for {species} saved successfully!")
 
 
@@ -585,7 +615,8 @@ def generate_plot(results_dir="results"):
   plt.tight_layout()
   os.makedirs("results", exist_ok=True)
   plot_path = "results/progress.png"
-  plt.savefig(plot_path, dpi=300)
+  plt.savefig(plot_path, dpi=150)
+  optimize_png(plot_path)
   print(f"Success! Progress plot saved to {plot_path}")
   plt.close()
 
@@ -639,7 +670,7 @@ def generate_lineage_plot(results: list[dict]):
           nodes_to_keep.add(p_name)
 
   dot = graphviz.Digraph(comment='Family Tree')
-  dot.attr(dpi='300')
+  dot.attr(dpi='150')
   dot.attr(rankdir='LR')
   dot.attr(splines='curved')
   dot.attr(nodesep='0.8')
@@ -671,6 +702,7 @@ def generate_lineage_plot(results: list[dict]):
         dot.edge(p_name, name, xlabel=label_str, penwidth=penwidth)
 
   dot.render('results/lineage', format='png', cleanup=True)
+  optimize_png('results/lineage.png')
   print("Success! Lineage tree saved to results/lineage.png")
 
 

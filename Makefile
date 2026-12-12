@@ -1,6 +1,6 @@
 # Makefile for mujoco-puppeteer
 
-.PHONY: help setup format test clean run server client server-bg server-stop list run-template demo
+.PHONY: help setup format test clean run server client server-bg server-stop list run-template demo git-audit git-compact git-backup
 
 UNAME_S := $(shell uname -s)
 ifeq ($(UNAME_S),Darwin)
@@ -25,6 +25,9 @@ help:
 	@echo "  make rerender-all - Re-render all templates as GIFs"
 	@echo "  make render template=<path> options=\"<options>\" - Render specific template"
 	@echo "  make maintenance - Run full maintenance (tests, leaderboard, renders)"
+	@echo "  make git-audit   - Inspect .git storage size, packs, orphans & compression"
+	@echo "  make git-compact - Safely compress & consolidate .git packfiles"
+	@echo "  make git-backup  - Create compressed tar.gz backup of .git metadata"
 	@echo "  make clean    - Remove generated files and logs"
 
 # Setup environment
@@ -38,6 +41,7 @@ setup:
 	else \
 		echo "Virtual environment already exists."; \
 	fi
+	@.venv/bin/python3 git_maintenance.py configure 2>/dev/null || true
 
 # Format code
 format:
@@ -142,6 +146,19 @@ rerender-all:
 render:
 	@echo "🎬 Rendering HD image/GIF for $(template)..."
 	@.venv/bin/python3 render.py $(template) $(output) $(options)
+
+# Git storage maintenance
+git-audit:
+	@echo "🔍 Auditing .git storage health..."
+	@.venv/bin/python3 git_maintenance.py audit --top-paths 10
+
+git-compact:
+	@echo "🗜️  Compacting .git packfiles (non-destructive)..."
+	@.venv/bin/python3 git_maintenance.py compact
+
+git-backup:
+	@echo "💾 Backing up .git metadata..."
+	@.venv/bin/python3 git_maintenance.py backup
 
 # Clean up
 clean:
